@@ -9,6 +9,7 @@ import 'package:bett_box/providers/providers.dart';
 import 'package:bett_box/state.dart';
 import 'package:bett_box/views/about.dart';
 import 'package:bett_box/views/access.dart';
+import 'package:bett_box/views/app_routing.dart';
 import 'package:bett_box/views/application_setting.dart';
 import 'package:bett_box/views/config/config.dart';
 import 'package:bett_box/views/config/experimental.dart';
@@ -384,6 +385,18 @@ class _ToolViewState extends ConsumerState<ToolsView> {
             context,
             appLocalizations.appAccessControl,
             const AccessView(),
+          ),
+        ),
+      if (system.isAndroid)
+        _SearchItem(
+          title: '按应用分流',
+          subtitle: '为单个应用指定代理出口，例如只让某个 App 走美国节点',
+          category: settingsCategory,
+          leading: const AppIcon(Icons.call_split_outlined),
+          onTap: (context, _) => _pushPage(
+            context,
+            '按应用分流',
+            const AppRoutingView(),
           ),
         ),
       _SearchItem(

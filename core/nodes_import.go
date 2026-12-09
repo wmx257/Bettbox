@@ -21,7 +21,7 @@ import (
 var (
 	invisibleChars = strings.NewReplacer("\u200b", "", "\u2060", "", "\ufeff", "", "\u00a0", " ")
 	yamlKeyPrefix  = regexp.MustCompile(`^[A-Za-z][\w-]*\s*[:：]\s*`)
-	shareLinkStart = regexp.MustCompile(`(?i)(?:vless|vmess|ssr?|trojan|tuic|anytls|mierus|hysteria2?|hy2)(?:\+realm)?://`)
+	shareLinkStart = regexp.MustCompile(`(?i)(?:vless|vmess|ssr?|trojan|tuic|anytls|mierus|hysteria2?|hy2|snell|wireguard|wg|socks5h|socks5\+tls|socks5|socks|ssh)(?:\+realm)?://`)
 	shareLinkGap   = regexp.MustCompile(`[ \t]+(` + shareLinkStart.String() + `)`)
 	tlsLinkSchemes = []string{"vless", "vmess", "trojan", "tuic", "hysteria2", "hy2", "anytls"}
 )
@@ -184,13 +184,20 @@ func convertShareLinks(text string) ([]map[string]any, error) {
 	if decoded, err := convert.TryDecodeBase64(strings.Join(strings.Fields(text), "")); err == nil {
 		data = decoded
 	}
+	if ini, ok := parseWireGuardINI(string(data)); ok {
+		return ini, nil
+	}
 	var proxies []map[string]any
 	lastErr := errors.New("no proxies found")
 	for _, line := range strings.Split(shareLinkGap.ReplaceAllString(string(data), "\n$1"), "\n") {
 		if loc := shareLinkStart.FindStringIndex(line); loc != nil {
 			line = line[loc[0]:]
 		}
-		if line = strings.TrimSpace(line); line == "" {
+		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if proxy, err := convertExtraFormat(line); err == nil {
+			proxies = append(proxies, proxy)
 			continue
 		}
 		link, query := normalizeShareLink(line)

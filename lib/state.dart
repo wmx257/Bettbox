@@ -1179,6 +1179,8 @@ class GlobalState {
       bypassPrivateRouteAddress:
           config.networkProps.realBypassPrivateRouteAddress,
     );
+    await AppRouting.instance.ensureLoaded();
+    final appRoutingRules = AppRouting.instance.buildRules();
     final externalController = patchConfig.externalController;
     final secret = patchConfig.secret;
     final hasSecret = secret != null && secret.isNotEmpty;
@@ -1207,7 +1209,9 @@ class GlobalState {
       'socks-port': patchConfig.socksPort,
       'redir-port': patchConfig.redirPort,
       'tproxy-port': patchConfig.tproxyPort,
-      'find-process-mode': patchConfig.findProcessMode.name,
+      'find-process-mode': appRoutingRules.isEmpty
+          ? patchConfig.findProcessMode.name
+          : 'always',
       'allow-lan': patchConfig.allowLan,
       'authentication': patchConfig.authentication,
       'skip-auth-prefixes':
@@ -1300,6 +1304,7 @@ class GlobalState {
             }
           : null,
       'prepend-rules': [
+        ...appRoutingRules,
         if (config.vpnProps.loopbackProtection) ...[
           if (listenPorts.isNotEmpty) ...[
             'AND,((DST-PORT,$listenPorts),(IP-CIDR,127.0.0.0/8,no-resolve)),REJECT',
