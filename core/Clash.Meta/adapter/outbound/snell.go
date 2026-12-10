@@ -72,13 +72,20 @@ func (s *Snell) streamConnContext(ctx context.Context, c net.Conn) (*snell.Snell
 			return nil, err
 		}
 	case ech.Mode:
+		serverName := obfsString(s.option.ObfsOpts, "sni", "")
+		if serverName == "" {
+			serverName = obfsString(s.option.ObfsOpts, "host", s.option.Server)
+		}
+		path := obfsString(s.option.ObfsOpts, "path", "")
 		sc, err := ech.Dial(ctx, c, s.psk, ech.Options{
-			ServerName:      obfsString(s.option.ObfsOpts, "host", s.option.Server),
+			ServerName:      serverName,
 			ECHConfig:       obfsString(s.option.ObfsOpts, "ech-config", ""),
 			Fingerprint:     obfsString(s.option.ObfsOpts, "fingerprint", s.option.ClientFingerprint),
 			ALPN:            obfsString(s.option.ObfsOpts, "alpn", ""),
 			IdentityVersion: s.echIdentityVer,
 			SkipVerify:      obfsBool(s.option.ObfsOpts, "skip-cert-verify"),
+			Path:            path,
+			LegacyFallback:  path != "",
 		})
 		if err != nil {
 			return nil, err
@@ -363,7 +370,6 @@ func NewSnell(option SnellOption) (*Snell, error) {
 	}
 	return s, nil
 }
-
 
 func obfsString(opts map[string]any, key, fallback string) string {
 	if opts == nil {

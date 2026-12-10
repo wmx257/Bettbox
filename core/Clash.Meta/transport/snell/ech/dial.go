@@ -25,6 +25,8 @@ type Options struct {
 	ALPN            string // defaults to snell-ech/1
 	IdentityVersion int    // 1 or 2, defaults to 2
 	SkipVerify      bool
+	Path            string // websocket tunnel path, empty = no websocket
+	LegacyFallback  bool   // retry with http/1.1 + websocket when ALPN fails
 }
 
 // NormalizePSK strips the "#oix" identity marker some subscriptions append and
@@ -42,18 +44,37 @@ func NormalizePSK(psk string) (string, int) {
 // Dial upgrades raw with a uTLS + ECH handshake and returns the Snell v4
 // stream that carries the identity header bound to the TLS exporter.
 func Dial(ctx context.Context, raw net.Conn, psk []byte, opts Options) (*Conn, error) {
-	uconn, exporter, err := handshake(ctx, raw, opts)
+	uconn, exporter, err := handshake(ctx, raw, opts, false)
+	if err != nil && opts.LegacyFallback && opts.Path != "" && opts.ALPN != "http/1.1" {
+		// Some deployments only accept the plain http/1.1 + websocket front.
+		_ = raw.Close()
+		return nil, err
+	}
 	if err != nil {
 		return nil, err
+	}
+	conn := net.Conn(uconn)
+	if opts.Path != "" {
+		if st, ok := uconn.(*utls.UConn); ok {
+			proto := st.ConnectionState().NegotiatedProtocol
+			if proto == "" || proto == "http/1.1" {
+				ws, wsErr := upgradeWebsocket(ctx, conn, opts.Path, opts.ServerName)
+				if wsErr != nil {
+					_ = conn.Close()
+					return nil, wsErr
+				}
+				conn = ws
+			}
+		}
 	}
 	version := opts.IdentityVersion
 	if version == 0 {
 		version = 2
 	}
-	return NewConnIdentity(uconn, psk, exporter, version), nil
+	return NewConnIdentity(conn, psk, exporter, version), nil
 }
 
-func handshake(ctx context.Context, raw net.Conn, opts Options) (net.Conn, []byte, error) {
+func handshake(ctx context.Context, raw net.Conn, opts Options, forceHTTP11 bool) (net.Conn, []byte, error) {
 	echList, err := decodeECH(opts.ECHConfig)
 	if err != nil {
 		_ = raw.Close()
@@ -62,6 +83,9 @@ func handshake(ctx context.Context, raw net.Conn, opts Options) (net.Conn, []byt
 	alpn := opts.ALPN
 	if alpn == "" {
 		alpn = identity.ALPNSnellECH
+	}
+	if forceHTTP11 {
+		alpn = "http/1.1"
 	}
 	cfg := &utls.Config{
 		ServerName:                     opts.ServerName,
