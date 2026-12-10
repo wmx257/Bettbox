@@ -159,9 +159,10 @@ func applyPatch(raw *config.RawConfig, params *PatchParams) (string, error) {
 	rules := raw.Rule
 	overrideSlice := resolveOverrideRules(raw, params.OverrideRules)
 	sharedSlice := resolveSharedRules(raw, params.SharedRules)
-	if len(params.PrependRules) > 0 || len(overrideSlice) > 0 || len(sharedSlice) > 0 {
-		merged := make([]string, 0, len(params.PrependRules)+len(overrideSlice)+len(sharedSlice)+len(rules))
-		merged = append(merged, params.PrependRules...)
+	prependSlice := resolvePrependRules(raw, params.PrependRules)
+	if len(prependSlice) > 0 || len(overrideSlice) > 0 || len(sharedSlice) > 0 {
+		merged := make([]string, 0, len(prependSlice)+len(overrideSlice)+len(sharedSlice)+len(rules))
+		merged = append(merged, prependSlice...)
 		merged = append(merged, overrideSlice...)
 		merged = append(merged, sharedSlice...)
 		merged = append(merged, rules...)
@@ -833,6 +834,27 @@ func hasRuleSource(raw *config.RawConfig, rule parsedRule) bool {
 	default:
 		return true
 	}
+}
+
+// resolvePrependRules keeps prepended rules whose target actually exists in
+// this configuration. Per-app routing is stored globally, so a mapping may
+// point at a group that only exists in another profile; such a rule must be
+// dropped instead of making the whole configuration fail to load.
+func resolvePrependRules(raw *config.RawConfig, prepend []string) []string {
+	if len(prepend) == 0 {
+		return nil
+	}
+	targets := ruleTargets(raw)
+	rules := make([]string, 0, len(prepend))
+	for _, value := range prepend {
+		rule := parseRule(value)
+		if !hasRuleSource(raw, rule) || (rule.hasTarget && rule.target != "GLOBAL" && !targets[rule.target]) {
+			log.Warnln("[APP] skip invalid prepend rule: %s", value)
+			continue
+		}
+		rules = append(rules, value)
+	}
+	return rules
 }
 
 func resolveOverrideRules(raw *config.RawConfig, override *PatchRules) []string {
