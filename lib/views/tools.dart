@@ -1463,6 +1463,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
           if (system.isDesktop) _HotkeyItem(),
           if (system.isWindows) _LoopbackItem(),
           if (system.isAndroid) _AccessItem(),
+          if (system.isAndroid) _AppRoutingItem(),
           _ConfigItem(),
           _OtherSettingItem(),
           _SettingItem(),
@@ -1667,6 +1668,23 @@ class _AccessItem extends _ToolsItem {
       delegate: NextDelegate(
         title: appLocalizations.appAccessControl,
         builder: (_) => const AccessView(),
+      ),
+    );
+  }
+}
+
+class _AppRoutingItem extends _ToolsItem {
+  const _AppRoutingItem();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListItem.next(
+      leading: const AppIcon(Icons.call_split_outlined),
+      title: const Text('按应用分流'),
+      subtitle: const Text('为单个应用指定代理出口，例如只让某个 App 走美国节点'),
+      delegate: NextDelegate(
+        title: '按应用分流',
+        builder: (_) => const AppRoutingView(),
       ),
     );
   }
