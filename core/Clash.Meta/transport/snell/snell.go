@@ -168,6 +168,12 @@ func HalfClose(conn net.Conn) error {
 	return nil
 }
 
+// FromConn wraps a stream that already speaks the Snell request/reply layer,
+// for example the snell-ech identity v2 transport.
+func FromConn(conn net.Conn) *Snell {
+	return &Snell{Conn: conn, reply: true}
+}
+
 func StreamConn(conn net.Conn, psk []byte, version int) *Snell {
 	if version >= Version6 {
 		return StreamConnV6(conn, psk, V6ModeDefault)

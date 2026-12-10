@@ -15,6 +15,17 @@ import (
 
 var errExtraFormat = errors.New("unsupported node text")
 
+const echObfsMode = "ech-tls"
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value = strings.TrimSpace(value); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
 func linkName(u *url.URL, query url.Values, fallback string) string {
 	for _, candidate := range []string{
 		u.Fragment,
@@ -118,6 +129,21 @@ func parseSnellLink(link string) (map[string]any, error) {
 	obfs := strings.ToLower(query.Get("obfs"))
 	switch obfs {
 	case "", "none":
+	case "ech-tls", "ech":
+		opts := map[string]any{"mode": echObfsMode}
+		if host := firstNonEmpty(query.Get("obfs-host"), query.Get("sni"), query.Get("peer")); host != "" {
+			opts["host"] = host
+		}
+		if echConfig := firstNonEmpty(query.Get("ech-config"), query.Get("ech_config"), query.Get("ech")); echConfig != "" {
+			opts["ech-config"] = echConfig
+		}
+		if fingerprint := query.Get("fingerprint"); fingerprint != "" {
+			opts["fingerprint"] = fingerprint
+		}
+		if alpn := query.Get("alpn"); alpn != "" {
+			opts["alpn"] = alpn
+		}
+		proxy["obfs-opts"] = opts
 	case "http", "tls":
 		opts := map[string]any{"mode": obfs}
 		if host := strings.TrimSpace(query.Get("obfs-host")); host != "" {

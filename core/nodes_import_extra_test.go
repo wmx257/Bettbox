@@ -10,6 +10,7 @@ func TestConvertExtraFormats(t *testing.T) {
 	}{
 		{"snell", "snell://psk123@1.2.3.4:8388?version=4&obfs=http&obfs-host=example.com#HK", "snell"},
 		{"wg", "wg://cHJpdmF0ZQ==@1.2.3.4:51820?public-key=cHVibGlj&ip=10.0.0.2/32&mtu=1420#WG", "wireguard"},
+		{"snell-ech", "snell://uuid-1%23oix@1.2.3.4:14888?version=4&obfs=ech-tls&sni=zerohollow.org&ech-config=AEj%2B&fingerprint=chrome#HK-ECH", "snell"},
 		{"wireguard-full", "wireguard://a2V5@1.2.3.4:51820?public-key=cHVi&address=10.0.0.2/32,fd00::2/128&reserved=0,0,1", "wireguard"},
 		{"socks5", "socks5://user:pass@1.2.3.4:1080#S5", "socks5"},
 		{"socks5tls", "socks5+tls://user:pass@1.2.3.4:1080?sni=a.com", "socks5"},

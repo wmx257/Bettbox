@@ -14,6 +14,7 @@ import (
 	"github.com/metacubex/mihomo/transport/shadowtls"
 	obfs "github.com/metacubex/mihomo/transport/simple-obfs"
 	"github.com/metacubex/mihomo/transport/snell"
+	"github.com/metacubex/mihomo/transport/snell/ech"
 )
 
 type Snell struct {
@@ -27,6 +28,7 @@ type Snell struct {
 	restlsConfig    *restls.Config
 	jlsConfig       *jls.ClientConfig
 	version         int
+	echIdentityVer  int
 	v6Mode          snell.V6Mode
 	reuse           bool
 }
@@ -69,6 +71,19 @@ func (s *Snell) streamConnContext(ctx context.Context, c net.Conn) (*snell.Snell
 		if err != nil {
 			return nil, err
 		}
+	case ech.Mode:
+		sc, err := ech.Dial(ctx, c, s.psk, ech.Options{
+			ServerName:      obfsString(s.option.ObfsOpts, "host", s.option.Server),
+			ECHConfig:       obfsString(s.option.ObfsOpts, "ech-config", ""),
+			Fingerprint:     obfsString(s.option.ObfsOpts, "fingerprint", s.option.ClientFingerprint),
+			ALPN:            obfsString(s.option.ObfsOpts, "alpn", ""),
+			IdentityVersion: s.echIdentityVer,
+			SkipVerify:      obfsBool(s.option.ObfsOpts, "skip-cert-verify"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return snell.FromConn(sc), nil
 	}
 	if s.version == snell.Version6 {
 		return snell.StreamConnV6(c, s.psk, s.v6Mode), nil
@@ -232,6 +247,8 @@ func NewSnell(option SnellOption) (*Snell, error) {
 			restls.SetNameCertVerify(restlsConfig, opt.NameCertVerify)
 		}
 		restlsConfig.ForceTLS12 = opt.ForceTLS12
+	case ech.Mode:
+		// uTLS + ECH greeting happens at dial time; keep the mode for streamConnContext
 	case jls.Mode:
 		opt := &jlsOption{}
 		if err := decoder.Decode(option.ObfsOpts, opt); err != nil {
@@ -246,6 +263,15 @@ func NewSnell(option SnellOption) (*Snell, error) {
 		jlsConfig.ClientFingerprint = option.ClientFingerprint
 	default:
 		return nil, fmt.Errorf("snell %s obfs mode error: %s", addr, obfsOption.Mode)
+	}
+
+	// snell-ech is always v4 and its psk may carry an identity marker suffix
+	echIdentityVersion := 0
+	if obfsOption.Mode == ech.Mode {
+		option.Version = snell.Version4
+		plain, identityVersion := ech.NormalizePSK(string(psk))
+		psk = []byte(plain)
+		echIdentityVersion = identityVersion
 	}
 
 	// backward compatible
@@ -314,6 +340,7 @@ func NewSnell(option SnellOption) (*Snell, error) {
 		restlsConfig:    restlsConfig,
 		jlsConfig:       jlsConfig,
 		version:         option.Version,
+		echIdentityVer:  echIdentityVersion,
 		v6Mode:          v6Mode,
 		reuse:           reuse,
 	}
@@ -335,4 +362,28 @@ func NewSnell(option SnellOption) (*Snell, error) {
 		})
 	}
 	return s, nil
+}
+
+
+func obfsString(opts map[string]any, key, fallback string) string {
+	if opts == nil {
+		return fallback
+	}
+	if value, ok := opts[key].(string); ok && value != "" {
+		return value
+	}
+	return fallback
+}
+
+func obfsBool(opts map[string]any, key string) bool {
+	if opts == nil {
+		return false
+	}
+	switch value := opts[key].(type) {
+	case bool:
+		return value
+	case string:
+		return value == "true" || value == "1"
+	}
+	return false
 }
